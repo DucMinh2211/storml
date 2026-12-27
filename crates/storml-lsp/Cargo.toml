@@ -1,0 +1,13 @@
+[package]
+name = "storml-lsp"
+description = "Language Server Protocol server for StorML (Neovim, VS Code, Obsidian)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+storml-syntax.workspace = true
+storml-world.workspace = true
+storml-check.workspace = true

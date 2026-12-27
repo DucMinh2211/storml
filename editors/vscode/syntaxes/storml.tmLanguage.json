@@ -1,0 +1,20 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "StorML",
+  "scopeName": "source.storml",
+  "patterns": [
+    { "name": "comment.line.double-slash.storml", "match": "^\\s*//.*$" },
+    { "name": "markup.heading.1.storml", "match": "^\\s*#\\s+.*$" },
+    { "name": "markup.heading.2.storml", "match": "^\\s*##\\s+.*$" },
+    { "name": "entity.name.tag.decorator.storml", "match": "@[A-Za-z_][A-Za-z0-9_]*" },
+    { "name": "keyword.control.directive.storml", "match": "#(if|elif|else|end|set|emit|roll|on|passive|interject|when|select|case|default|require)\\b" },
+    { "name": "keyword.operator.arrow.storml", "match": "->|=>" },
+    { "name": "constant.language.target.storml", "match": "\\b(END|RETURN|true|false|crit_success|success|failure|crit_failure|priority|sequence|cycle|shuffle|random)\\b" },
+    { "name": "entity.name.type.speaker.storml", "match": "^\\s*([A-Za-z_][A-Za-z0-9_]*)(?=\\s*(\\[[^\\]]*\\])?\\s*:)" },
+    { "name": "markup.quote.narration.storml", "match": "^\\s*>.*$" },
+    { "name": "string.quoted.double.storml", "begin": "\"", "end": "\"", "patterns": [{ "name": "constant.character.escape.storml", "match": "\\\\." }] },
+    { "name": "constant.numeric.storml", "match": "\\b\\d+(\\.\\d+)?\\b" },
+    { "name": "variable.other.engine.storml", "match": "\\bgame\\.[A-Za-z_][A-Za-z0-9_]*\\b" },
+    { "name": "entity.name.function.storml", "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\()" }
+  ]
+}

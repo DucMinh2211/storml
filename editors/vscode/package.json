@@ -1,0 +1,28 @@
+{
+  "name": "storml-vscode",
+  "displayName": "StorML",
+  "description": "Syntax highlighting and LSP support for StorML (*.storml, *.storml.md)",
+  "version": "0.1.0",
+  "publisher": "storml",
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Programming Languages"],
+  "contributes": {
+    "languages": [
+      {
+        "id": "storml",
+        "aliases": ["StorML", "storml"],
+        "extensions": [".storml"],
+        "filenames": [],
+        "filenamePatterns": ["*.storml", "*.storml.md"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "storml",
+        "scopeName": "source.storml",
+        "path": "./syntaxes/storml.tmLanguage.json"
+      }
+    ]
+  }
+}

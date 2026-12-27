@@ -1,0 +1,36 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/storml-syntax",
+    "crates/storml-world",
+    "crates/storml-check",
+    "crates/storml-ir",
+    "crates/storml-vm",
+    "crates/storml-lsp",
+    "crates/storml-api",
+    "crates/storml-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+
+[profile.release]
+opt-level = "z"
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[workspace.dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+toml = "0.8"
+
+storml-syntax = { path = "crates/storml-syntax" }
+storml-world = { path = "crates/storml-world" }
+storml-check = { path = "crates/storml-check" }
+storml-ir = { path = "crates/storml-ir" }
+storml-vm = { path = "crates/storml-vm" }
+storml-lsp = { path = "crates/storml-lsp" }
+storml-api = { path = "crates/storml-api" }

@@ -1,0 +1,15 @@
+[package]
+name = "storml-vm"
+description = "StorML dialogue runtime: choices, dice rolls, passive checks, push dialogue"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+storml-syntax.workspace = true
+storml-ir.workspace = true
+
+[dev-dependencies]
+storml-world.workspace = true
+storml-check.workspace = true

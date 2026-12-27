@@ -1,0 +1,15 @@
+[package]
+name = "storml-api"
+description = "Engine integration API: Rust StoryHost, HTTP REST and stdio JSON-RPC 2.0 server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+storml-syntax.workspace = true
+storml-world.workspace = true
+storml-check.workspace = true
+storml-ir.workspace = true
+storml-vm.workspace = true

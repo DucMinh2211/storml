@@ -1,0 +1,10 @@
+[package]
+name = "storml-check"
+description = "Static checker for StorML story graphs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+storml-syntax.workspace = true
+storml-world.workspace = true

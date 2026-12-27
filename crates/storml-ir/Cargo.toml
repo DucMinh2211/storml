@@ -1,0 +1,11 @@
+[package]
+name = "storml-ir"
+description = "Portable StorML program: compiled instructions and project config"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+storml-syntax.workspace = true
+storml-world.workspace = true

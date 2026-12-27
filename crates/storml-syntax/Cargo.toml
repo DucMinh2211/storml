@@ -1,0 +1,9 @@
+[package]
+name = "storml-syntax"
+description = "StorML lexer, parser, AST and diagnostics"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true

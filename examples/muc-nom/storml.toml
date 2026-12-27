@@ -1,0 +1,75 @@
+[project]
+name = "Đền Thiết Tượng (Mực Nôm Demo)"
+entry = "moi_stele"
+strict = false
+locale = "vi"
+
+[rules]
+dice = "1d20"
+crit_success = 20
+crit_failure = 1
+lock_display = "disabled"
+
+[skills]
+insight = { label = "Thấu cảm", base_stat = "wisdom" }
+persuasion = { label = "Thuyết phục", base_stat = "charisma" }
+intimidation = { label = "Uy hiếp", base_stat = "strength" }
+nom_lore = { label = "Hán Nôm học", base_stat = "intelligence" }
+
+[characters.moi]
+name = "Hồn cu Mồi"
+role = "Người nhóm lò"
+
+[characters.soi]
+name = "Hồn chị Soi"
+role = "Người canh màu thép"
+
+[characters.ca]
+name = "Hồn anh Cả"
+role = "Người đứng búa, đệ tử ruột"
+
+[characters.bandit]
+name = "Tên cướp"
+role = "Áo giáp giặc, mặt bịt khăn"
+
+[state.flags]
+met_moi = false
+heard_nhuoc_sword_story = false
+bandit_met = false
+bandit_spared = false
+
+[state.stats]
+wisdom_mod = 3
+charisma_mod = 2
+strength_mod = 1
+intelligence_mod = 2
+
+[state.approval]
+bandit = 0
+
+[state]
+components = ["spirit:0", "spirit:1"]
+written_glyphs = ["spirit", "fire"]
+inventory = ["royal_letter"]
+secrets = ["blade"]
+clues = []
+active_spirits = ["soi"]
+
+[game]
+water_level = { type = "str", mock = "low" }
+book_key = { type = "str", mock = "J" }
+carried = { type = "str", mock = "" }
+
+[extern.functions]
+distance_to = { args = ["str"], return = "float", mock = 2.0 }
+
+[events.learn_component]
+glyph = "str"
+index = "int"
+
+[events.combat_start]
+enemy = "str"
+enemy_ambush = "bool?"
+
+[events.achievement]
+id = "str"

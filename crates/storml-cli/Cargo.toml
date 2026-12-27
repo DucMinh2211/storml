@@ -1,0 +1,20 @@
+[package]
+name = "storml-cli"
+description = "The `storml` command: check, build, fmt, play, lsp and serve"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "storml"
+path = "src/main.rs"
+
+[dependencies]
+serde_json.workspace = true
+storml-syntax.workspace = true
+storml-world.workspace = true
+storml-check.workspace = true
+storml-ir.workspace = true
+storml-vm.workspace = true
+storml-lsp.workspace = true
+storml-api.workspace = true
