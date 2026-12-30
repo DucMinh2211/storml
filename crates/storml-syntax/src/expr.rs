@@ -245,11 +245,47 @@ impl<'a> ExprParser<'a> {
         })
     }
 
+    fn is_cmp(op: BinOp) -> bool {
+        matches!(
+            op,
+            BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge | BinOp::In
+        )
+    }
+
     fn binary(&mut self, min: u8) -> PResult<Expr> {
         let mut lhs = self.unary()?;
         while let Some((op, prec)) = self.binop() {
             if prec < min {
                 break;
+            }
+            if Self::is_cmp(op) {
+                self.pos += 1;
+                let mut prev_rhs = self.binary(prec + 1)?;
+                let mut acc = Expr::Binary {
+                    op,
+                    lhs: Box::new(lhs),
+                    rhs: Box::new(prev_rhs.clone()),
+                };
+                while let Some((next_op, next_prec)) = self.binop() {
+                    if !Self::is_cmp(next_op) {
+                        break;
+                    }
+                    self.pos += 1;
+                    let next_rhs = self.binary(next_prec + 1)?;
+                    let link = Expr::Binary {
+                        op: next_op,
+                        lhs: Box::new(prev_rhs),
+                        rhs: Box::new(next_rhs.clone()),
+                    };
+                    acc = Expr::Binary {
+                        op: BinOp::And,
+                        lhs: Box::new(acc),
+                        rhs: Box::new(link),
+                    };
+                    prev_rhs = next_rhs;
+                }
+                lhs = acc;
+                continue;
             }
             self.pos += 1;
             let rhs = self.binary(prec + 1)?;

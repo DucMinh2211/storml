@@ -29,6 +29,6 @@ Danh sách theo dõi tiến độ dự án **StorML** (kiến trúc chi tiết x
 
 ## Để sau (`v0.3+`)
 
-- [ ] **TUI Editor (`storml tui` với `ratatui`):** soạn cây hội thoại, điền form nhân vật/skill check trong terminal không cần nhớ cú pháp.
+- [x] **TUI Editor (`storml tui` với `ratatui` — [storml-tui](../crates/storml-tui/src/lib.rs)):** duyệt cây node, thêm lời thoại / lựa chọn / `#roll` bằng form không cần nhớ syntax, xem diagnostics trực tiếp, lưu qua `format_document` và chạy thử playtest ngay trong TUI.
 - [ ] **GUI Node Graph Editor (`storml studio` với Tauri / `egui`):** kéo-thả node như BG3 Editor, lưu tọa độ tách riêng vào `.storml/layout.json`.
 - [ ] **Tích hợp chính thức vào `muc-nom`:** chuyển lời thoại Đền Thiết Tượng và các đền mới từ `src/content/story.ts` sang Story Base của StorML.

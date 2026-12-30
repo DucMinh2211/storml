@@ -940,4 +940,32 @@ moi: Ái chà!
         let p3 = s.trigger_push("bark_hit", 7000).unwrap();
         assert!(p3.triggered);
     }
+
+    #[test]
+    fn evaluates_python_chained_comparisons() {
+        let src = r#"
+# check_time
+@entry
+#if 12 <= game.hour < 14
+  moi: Đúng giờ trưa!
+#else
+  moi: Không phải giờ trưa.
+#end
+-> END
+"#;
+        let proj = Project::from_sources(
+            PathBuf::new(),
+            None,
+            vec![("t.storml".into(), PathBuf::from("t.storml"), src.into())],
+        );
+        let story = compile(&proj);
+
+        let mut s1 = Session::new(story.clone(), 1);
+        s1.game.insert("hour".into(), Value::Int(13));
+        assert_eq!(s1.start(None).unwrap().lines[0].text, "Đúng giờ trưa!");
+
+        let mut s2 = Session::new(story, 1);
+        s2.game.insert("hour".into(), Value::Int(15));
+        assert_eq!(s2.start(None).unwrap().lines[0].text, "Không phải giờ trưa.");
+    }
 }

@@ -1,6 +1,7 @@
 //! `storml` CLI: `check`, `build`, `play`, `lsp`, `init`.
 
-use std::io::{self, Write};
+mod repl;
+
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -37,6 +38,7 @@ fn main() -> ExitCode {
         "build" => cmd_build(rest),
         "fmt" => cmd_fmt(rest),
         "play" => cmd_play(rest),
+        "tui" => cmd_tui(rest),
         "lsp" => cmd_lsp(rest),
         "serve" => cmd_serve(rest),
         "init" => cmd_init(rest),
@@ -56,6 +58,7 @@ fn print_help() {
            storml build <path> [-o story.ir.json]      Compile story to portable JSON IR\n  \
            storml fmt   <path> [--check]               Format .storml / .storml.md files canonically\n  \
            storml play  <path> [--entry <node>] [--manual-roll]\n                                              Play story interactively in the terminal\n  \
+           storml tui   <path> [--theme dark|light]    Launch interactive TUI editor & live playtester\n  \
            storml lsp   [--lang en|vi]                 Start Language Server (stdio) for Neovim / VS Code\n  \
            storml serve <path> [--port 7878 | --stdio] Start Engine API server (HTTP REST or stdio RPC)\n  \
            storml init  <dir>                          Scaffold a minimal StorML project",
@@ -129,6 +132,33 @@ fn cmd_build(args: &[String]) -> ExitCode {
     }
     println!("{GREEN}built{RESET} {} ({} node(s))", out.display(), story.nodes.len());
     ExitCode::SUCCESS
+}
+
+#[cfg(feature = "tui")]
+fn cmd_tui(args: &[String]) -> ExitCode {
+    let mut path = PathBuf::from(".");
+    let mut theme = storml_tui::ThemeKind::Dark;
+    let mut i = 0;
+    while i < args.len() {
+        if (args[i] == "--theme" || args[i] == "-t") && i + 1 < args.len() {
+            theme = storml_tui::ThemeKind::parse(&args[i + 1]);
+            i += 2;
+        } else {
+            path = PathBuf::from(&args[i]);
+            i += 1;
+        }
+    }
+    if let Err(e) = storml_tui::run(&path, theme) {
+        eprintln!("{RED}error:{RESET} {e}");
+        return ExitCode::FAILURE;
+    }
+    ExitCode::SUCCESS
+}
+
+#[cfg(not(feature = "tui"))]
+fn cmd_tui(_args: &[String]) -> ExitCode {
+    eprintln!("{RED}error:{RESET} this headless build of `storml` was compiled without the `tui` feature");
+    ExitCode::FAILURE
 }
 
 fn cmd_lsp(args: &[String]) -> ExitCode {
@@ -333,20 +363,17 @@ fn cmd_play(args: &[String]) -> ExitCode {
     };
     print_step(&last);
 
-    let stdin = io::stdin();
-    let mut buf = String::new();
+    let mut history: Vec<String> = Vec::new();
     let mut clock_ms: u64 = 10_000;
+    let prompt = format!("{BOLD}> {RESET}");
     loop {
         if last.status == Status::Ended {
             println!("{DIM}--- End of dialogue (type /jump <node>, /back, /push <node>, or /quit) ---{RESET}");
         }
-        print!("{BOLD}> {RESET}");
-        let _ = io::stdout().flush();
-        buf.clear();
-        if stdin.read_line(&mut buf).unwrap_or(0) == 0 {
+        let Some(raw) = repl::read_line_interactive(&prompt, &session, &mut history).unwrap_or(None) else {
             break;
-        }
-        let line = buf.trim();
+        };
+        let line = raw.trim();
         if line.is_empty() {
             continue;
         }

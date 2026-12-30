@@ -8,6 +8,7 @@ members = [
     "crates/storml-vm",
     "crates/storml-lsp",
     "crates/storml-api",
+    "crates/storml-tui",
     "crates/storml-cli",
 ]
 
@@ -34,3 +35,4 @@ storml-ir = { path = "crates/storml-ir" }
 storml-vm = { path = "crates/storml-vm" }
 storml-lsp = { path = "crates/storml-lsp" }
 storml-api = { path = "crates/storml-api" }
+storml-tui = { path = "crates/storml-tui" }

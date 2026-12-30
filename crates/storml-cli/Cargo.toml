@@ -9,7 +9,12 @@ license.workspace = true
 name = "storml"
 path = "src/main.rs"
 
+[features]
+default = ["tui"]
+tui = ["dep:storml-tui"]
+
 [dependencies]
+crossterm = "0.28"
 serde_json.workspace = true
 storml-syntax.workspace = true
 storml-world.workspace = true
@@ -18,3 +23,4 @@ storml-ir.workspace = true
 storml-vm.workspace = true
 storml-lsp.workspace = true
 storml-api.workspace = true
+storml-tui = { workspace = true, optional = true }

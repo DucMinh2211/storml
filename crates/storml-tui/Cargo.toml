@@ -1,0 +1,17 @@
+[package]
+name = "storml-tui"
+description = "Interactive Terminal UI editor and playtester for StorML (ratatui)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+crossterm = "0.28"
+ratatui = "0.29"
+serde_json.workspace = true
+toml.workspace = true
+storml-syntax.workspace = true
+storml-world.workspace = true
+storml-check.workspace = true
+storml-ir.workspace = true
+storml-vm.workspace = true
