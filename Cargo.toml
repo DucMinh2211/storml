@@ -11,6 +11,7 @@ members = [
     "crates/storml-tui",
     "crates/storml-cli",
 ]
+exclude = ["studio/src-tauri"]
 
 [workspace.package]
 version = "0.1.0"
