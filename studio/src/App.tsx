@@ -1,5 +1,5 @@
 import '@xyflow/react/dist/style.css'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Background,
   Controls,
@@ -14,6 +14,7 @@ import {
   applyNodeChanges,
 } from '@xyflow/react'
 import {
+  FolderOpen,
   Globe,
   Hammer,
   LayoutGrid,
@@ -26,7 +27,7 @@ import {
   Smartphone,
   Sun,
 } from 'lucide-react'
-import { studioApi } from './api'
+import { isBrowserLocalMode, studioApi } from './api'
 import { ConfigView } from './components/ConfigView'
 import { Inspector } from './components/Inspector'
 import { LocaleView } from './components/LocaleView'
@@ -60,6 +61,7 @@ export function App({ onSwitchMobile }: { onSwitchMobile?: () => void } = {}) {
   const [newParent, setNewParent] = useState('')
   const [newFile, setNewFile] = useState('')
   const [newDecs, setNewDecs] = useState<string[]>([])
+  const folderInputRef = useRef<HTMLInputElement>(null)
 
   const showToast = useCallback((msg: string) => {
     setToast(msg)
@@ -335,6 +337,24 @@ export function App({ onSwitchMobile }: { onSwitchMobile?: () => void } = {}) {
     }, 60)
   }
 
+  const handleOpenFolder = async () => {
+    if ('showDirectoryPicker' in window) {
+      try {
+        const next = await studioApi.openDirectoryPicker()
+        setProject(next)
+        syncGraph(next)
+        setSelectedId(null)
+        showToast(`Opened folder: ${next.name} (direct save enabled)`)
+      } catch (e) {
+        if ((e as Error).name !== 'AbortError') {
+          showToast(`Open folder failed: ${(e as Error).message}`)
+        }
+      }
+    } else {
+      folderInputRef.current?.click()
+    }
+  }
+
   const handleBuildIr = async () => {
     try {
       const res = await studioApi.buildIr()
@@ -409,6 +429,30 @@ export function App({ onSwitchMobile }: { onSwitchMobile?: () => void } = {}) {
         </div>
 
         <div className="topbar-right">
+          {isBrowserLocalMode() && (
+            <>
+              <button className="btn" onClick={() => void handleOpenFolder()} title="Open a local StorML folder on your device">
+                <FolderOpen size={13} /> Open Folder
+              </button>
+              <input
+                ref={folderInputRef}
+                type="file"
+                multiple
+                webkitdirectory=""
+                style={{ display: 'none' }}
+                onChange={async (e) => {
+                  if (e.target.files && e.target.files.length > 0) {
+                    const next = await studioApi.openFileList(e.target.files)
+                    setProject(next)
+                    syncGraph(next)
+                    setSelectedId(null)
+                    showToast(`Loaded folder: ${next.name}`)
+                  }
+                  e.target.value = ''
+                }}
+              />
+            </>
+          )}
           <button
             className={`btn ${playOpen ? 'active' : ''}`}
             onClick={() => {

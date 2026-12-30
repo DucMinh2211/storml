@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
+  FolderOpen,
   Globe,
   ListTree,
   Monitor,
@@ -12,7 +13,7 @@ import {
   Settings,
   Sun,
 } from 'lucide-react'
-import { studioApi } from './api'
+import { isBrowserLocalMode, studioApi } from './api'
 import { ConfigView } from './components/ConfigView'
 import { Inspector } from './components/Inspector'
 import { LocaleView } from './components/LocaleView'
@@ -35,6 +36,7 @@ export function MobileApp({ onSwitchDesktop }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [diagOpen, setDiagOpen] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
+  const folderInputRef = useRef<HTMLInputElement>(null)
 
   const showToast = useCallback((msg: string) => {
     setToast(msg)
@@ -163,6 +165,35 @@ export function MobileApp({ onSwitchDesktop }: Props) {
           </span>
         </div>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          {isBrowserLocalMode() && (
+            <>
+              <button
+                type="button"
+                className="btn"
+                style={{ padding: '4px 7px' }}
+                title="Open local story folder"
+                onClick={() => folderInputRef.current?.click()}
+              >
+                <FolderOpen size={14} />
+              </button>
+              <input
+                ref={folderInputRef}
+                type="file"
+                multiple
+                webkitdirectory=""
+                style={{ display: 'none' }}
+                onChange={async (e) => {
+                  if (e.target.files && e.target.files.length > 0) {
+                    const next = await studioApi.openFileList(e.target.files)
+                    setProject(next)
+                    setSelectedId(next.entry ?? next.nodes[0]?.full_name ?? null)
+                    showToast(`Loaded: ${next.name}`)
+                  }
+                  e.target.value = ''
+                }}
+              />
+            </>
+          )}
           <button
             type="button"
             className={`pill ${errCount > 0 ? 'err' : warnCount > 0 ? 'warn' : 'ok'}`}
