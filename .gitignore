@@ -1,3 +1,6 @@
 /target
 /.storml/cache
 *.ir.json
+studio/node_modules
+studio/dist
+studio/src-tauri/target

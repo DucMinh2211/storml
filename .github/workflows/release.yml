@@ -1,0 +1,126 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  cli:
+    name: CLI (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            ext: tar.gz
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            ext: zip
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            ext: tar.gz
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+      - name: Build storml CLI + TUI + LSP
+        run: cargo build --release -p storml-cli --target ${{ matrix.target }}
+      - name: Package Unix archive
+        if: runner.os != 'Windows'
+        run: |
+          mkdir -p dist
+          cp target/${{ matrix.target }}/release/storml dist/
+          tar -czf storml-${{ matrix.target }}.tar.gz -C dist storml
+      - name: Package Windows archive
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item target/${{ matrix.target }}/release/storml.exe dist/
+          Compress-Archive -Path dist/storml.exe -DestinationPath storml-${{ matrix.target }}.zip
+      - name: Upload CLI release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          files: storml-${{ matrix.target }}.${{ matrix.ext }}
+          draft: false
+
+  studio:
+    name: Studio Desktop (${{ matrix.os }})
+    needs: cli
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "studio/src-tauri -> target"
+      - name: Install Linux WebKitGTK dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - name: Install frontend dependencies
+        working-directory: studio
+        run: npm ci
+      - name: Build & release Tauri v2 bundle
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: studio
+          tagName: ${{ github.ref_name }}
+          releaseName: "StorML ${{ github.ref_name }}"
+          releaseBody: "Prebuilt StorML CLI and StorML Studio desktop binaries."
+          releaseDraft: false
+          prerelease: false
+
+  studio-android:
+    name: Studio Android (APK)
+    needs: cli
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "studio/src-tauri -> target"
+      - name: Configure Android NDK
+        run: |
+          NDK_DIR=$(ls -d "${ANDROID_HOME}/ndk/"* | sort -V | tail -n 1)
+          echo "NDK_HOME=${NDK_DIR}" >> "$GITHUB_ENV"
+      - name: Install frontend dependencies & build Android APK
+        working-directory: studio
+        run: |
+          npm ci
+          npx --yes @tauri-apps/cli@2 android init --ci
+          npx --yes @tauri-apps/cli@2 android build --apk --target aarch64
+      - name: Upload Android APK to release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: studio/src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk
+          draft: false

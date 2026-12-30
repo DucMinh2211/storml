@@ -175,6 +175,46 @@ pub fn handle_key(app: &mut App, key: KeyEvent) {
         (KeyCode::Char('C'), _) => app.overlay = Overlay::Config { tab: ConfigTab::Characters, selected: 0 },
         (KeyCode::Char('E'), _) => open_edit_node(app),
         (KeyCode::Char('D'), _) => delete_current_node(app),
+        // Inline L10n panel (Editor mode only)
+        (KeyCode::Char('L'), _) => {
+            app.l10n_open = !app.l10n_open;
+            if app.l10n_open {
+                app.reload_locales();
+                let info = match app.active_l10n_lang() {
+                    Some(lang) => format!("Locale panel ON [{lang}] (`[`/`]` switch lang · `T` edit · `N` +lang)."),
+                    None => "Locale panel ON (no locales yet — press `N` to create one, e.g. `en`).".into(),
+                };
+                app.status_msg = info;
+            } else {
+                app.status_msg = "Locale panel hidden.".into();
+            }
+        }
+        (KeyCode::Char('['), _) if app.l10n_open && !app.l10n_locales.is_empty() => {
+            app.l10n_lang_idx = if app.l10n_lang_idx == 0 {
+                app.l10n_locales.len() - 1
+            } else {
+                app.l10n_lang_idx - 1
+            };
+            if let Some(lang) = app.active_l10n_lang() {
+                app.status_msg = format!("Locale switched to `{lang}`.");
+            }
+        }
+        (KeyCode::Char(']'), _) if app.l10n_open && !app.l10n_locales.is_empty() => {
+            app.l10n_lang_idx = (app.l10n_lang_idx + 1) % app.l10n_locales.len();
+            if let Some(lang) = app.active_l10n_lang() {
+                app.status_msg = format!("Locale switched to `{lang}`.");
+            }
+        }
+        (KeyCode::Char('T'), _) if app.l10n_open => open_edit_locale_text(app),
+        (KeyCode::Char('N'), _) if app.l10n_open => {
+            app.overlay = Overlay::Form(FormModal {
+                title: "New Locale Language".into(),
+                kind: FormKind::AddLocale,
+                fields: vec![FormField::new("Language code (e.g. en, ja, fr)", "en", SuggestKind::None)],
+                active: 0,
+                suggest_sel: 0,
+            });
+        }
         // Statement delete & reorder
         (KeyCode::Char('d'), _) | (KeyCode::Delete, _) if app.pane == Pane::Stmts && !app.in_branch_picker() => {
             delete_stmt(app);
@@ -1163,14 +1203,14 @@ pub fn submit_form(app: &mut App, form: FormModal) {
                 if !mood.is_empty() { attrs.push(("mood".into(), mood)); }
                 Some(sp)
             };
-            insert_stmt(app, Stmt::Line(Line { speaker, attrs, text: parse_inline_segs(&text), span: Span::default() }));
+            insert_stmt(app, Stmt::Line(Line { speaker, attrs, text: parse_inline_segs(&text), key: None, span: Span::default() }));
         }
         FormKind::AddChoice => {
             let (sticky, text, cond_raw, tgt) = (f(0) != "+", f(1), f(2), f(3));
             if text.is_empty() { return; }
             let cond = if cond_raw.is_empty() { None } else { parse_simple_expr(&cond_raw) };
             let divert = if tgt.is_empty() { None } else { Some(Divert { call: false, target: str_to_target(&tgt), span: Span::default() }) };
-            insert_stmt(app, Stmt::Choice(Choice { sticky, text: parse_inline_segs(&text), cond, require: None, reason: None, fallback: false, divert, body: Vec::new(), span: Span::default() }));
+            insert_stmt(app, Stmt::Choice(Choice { sticky, text: parse_inline_segs(&text), cond, require: None, reason: None, fallback: false, divert, body: Vec::new(), key: None, span: Span::default() }));
         }
         FormKind::AddDivert => {
             let (call, tgt) = (f(0) == "=>", f(1));
@@ -1493,7 +1533,88 @@ pub fn submit_form(app: &mut App, form: FormModal) {
                 app.status_msg = format!("Set `{var} = {val}` in live playtest (press `R` to restart node or choose).");
             }
         }
+        FormKind::AddLocale => {
+            let code = f(0).trim().to_ascii_lowercase();
+            if code.is_empty() {
+                app.status_msg = "Language code cannot be empty.".into();
+                return;
+            }
+            let story = compile(&app.project);
+            let target = app.root.join("locales").join(format!("{code}.toml"));
+            let existing = std::fs::read_to_string(&target).ok();
+            let (rendered, tr, tot) = storml_ir::render_locale_toml(&story, &code, existing.as_deref());
+            if let Some(parent) = target.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            match std::fs::write(&target, rendered) {
+                Ok(_) => {
+                    app.reload_locales();
+                    if let Some(pos) = app.l10n_locales.iter().position(|l| l == &code) {
+                        app.l10n_lang_idx = pos;
+                    }
+                    app.status_msg = format!("Locale `{code}` ready ({tr}/{tot} translated) — saved locales/{code}.toml.");
+                }
+                Err(e) => app.status_msg = format!("Cannot write locales/{code}.toml: {e}"),
+            }
+        }
+        FormKind::EditLocaleText { key, reason_key } => {
+            let Some(lang) = app.active_l10n_lang().map(str::to_string) else {
+                app.status_msg = "No active locale — press `N` to create one.".into();
+                return;
+            };
+            let mut updates = std::collections::BTreeMap::new();
+            updates.insert(key.clone(), f(0));
+            if let Some(rk) = &reason_key {
+                updates.insert(rk.clone(), f(1));
+            }
+            let story = compile(&app.project);
+            let target = app.root.join("locales").join(format!("{lang}.toml"));
+            let existing = std::fs::read_to_string(&target).ok();
+            let (rendered, tr, tot) = storml_ir::merge_locale_entries(&story, &lang, &updates, existing.as_deref());
+            if let Some(parent) = target.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            match std::fs::write(&target, rendered) {
+                Ok(_) => {
+                    app.reload_locales();
+                    app.status_msg = format!("Saved [{lang}] `{key}` ({tr}/{tot} translated).");
+                }
+                Err(e) => app.status_msg = format!("Cannot write locales/{lang}.toml: {e}"),
+            }
+        }
     }
+}
+
+fn open_edit_locale_text(app: &mut App) {
+    let Some(lang) = app.active_l10n_lang().map(str::to_string) else {
+        app.status_msg = "No locale yet — press `N` to add one (e.g. `en`).".into();
+        return;
+    };
+    let Some(sel) = app.selected_stmt_l10n() else {
+        app.status_msg = "Select a Dialogue Line or Choice to edit its translation.".into();
+        return;
+    };
+    let cur = app.l10n_translation(&sel.key).unwrap_or("").to_string();
+    let mut fields = vec![FormField::new(
+        format!("[{lang}] {}  (src: {})", sel.key, sel.source),
+        cur,
+        SuggestKind::None,
+    )];
+    if let (Some(rk), Some(rs)) = (&sel.reason_key, &sel.reason_source) {
+        let cur_r = app.l10n_translation(rk).unwrap_or("").to_string();
+        fields.push(FormField::new(
+            format!("[{lang}] Lock reason  (src: {rs})"),
+            cur_r,
+            SuggestKind::None,
+        ));
+    }
+    app.overlay = Overlay::Form(FormModal {
+        title: format!("Edit Locale [{lang}] · {}", sel.key),
+        kind: FormKind::EditLocaleText { key: sel.key, reason_key: sel.reason_key },
+        fields,
+        active: 0,
+        suggest_sel: 0,
+    });
 }
 
 fn insert_stmt(app: &mut App, stmt: Stmt) {
@@ -1542,6 +1663,7 @@ fn narration(text: &str) -> Stmt {
         speaker: None,
         attrs: vec![("style".into(), "narration".into())],
         text: parse_inline_segs(text),
+        key: None,
         span: Span::default(),
     })
 }

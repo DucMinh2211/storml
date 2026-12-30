@@ -146,8 +146,17 @@ fn draw_center_pane(f: &mut Frame, app: &App, p: &Palette, area: Rect) {
         draw_playtest_pane(f, app, p, area);
         return;
     }
+    let (stmts_area, l10n_area) = if app.l10n_open && area.height >= 14 {
+        let chunks = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([Constraint::Min(6), Constraint::Length(8)])
+            .split(area);
+        (chunks[0], Some(chunks[1]))
+    } else {
+        (area, None)
+    };
     let focused = app.pane == Pane::Stmts;
-    let wrap_w = area.width.saturating_sub(4).max(16) as usize;
+    let wrap_w = stmts_area.width.saturating_sub(4).max(16) as usize;
     let (title, items) = if app.in_branch_picker() {
         let branches = app.current_branch_labels();
         let items: Vec<ListItem> = branches
@@ -188,7 +197,76 @@ fn draw_center_pane(f: &mut Frame, app: &App, p: &Palette, area: Rect) {
                 .style(p.canvas()),
         )
         .highlight_style(p.selected(focused));
-    f.render_stateful_widget(list, area, &mut state);
+    f.render_stateful_widget(list, stmts_area, &mut state);
+
+    if let Some(la) = l10n_area {
+        draw_l10n_panel(f, app, p, la);
+    }
+}
+
+fn draw_l10n_panel(f: &mut Frame, app: &App, p: &Palette, area: Rect) {
+    let mut lines: Vec<TLine> = Vec::new();
+    // Row 1: Language selector strip
+    let mut lang_spans = vec![TSpan::styled(" Lang: ", Style::default().fg(p.subtle))];
+    if app.l10n_locales.is_empty() {
+        lang_spans.push(TSpan::styled("(none — press N to add)", Style::default().fg(p.warn)));
+    } else {
+        for (i, code) in app.l10n_locales.iter().enumerate() {
+            let active = i == app.l10n_lang_idx;
+            let st = if active {
+                Style::default().bg(p.accent).fg(p.brand_fg).add_modifier(Modifier::BOLD)
+            } else {
+                Style::default().fg(p.muted)
+            };
+            lang_spans.push(TSpan::styled(format!(" {code} "), st));
+            lang_spans.push(TSpan::raw(" "));
+        }
+        lang_spans.push(TSpan::styled("  [/]: switch · N: +lang", Style::default().fg(p.muted)));
+    }
+    lines.push(TLine::from(lang_spans));
+
+    // Row 2-4: Current statement's key, source, and translation
+    if let Some(sel) = app.selected_stmt_l10n() {
+        lines.push(TLine::from(vec![
+            TSpan::styled(format!(" Key:  {}  ", sel.key), Style::default().fg(p.accent_alt)),
+            TSpan::styled(format!("Src: {}", sel.source), Style::default().fg(p.subtle)),
+        ]));
+        let tr = app.l10n_translation(&sel.key);
+        let (tr_text, tr_style) = match tr {
+            Some(t) if !t.is_empty() => (t.to_string(), Style::default().fg(p.ok).add_modifier(Modifier::BOLD)),
+            _ => ("(untranslated — press T to edit)".to_string(), Style::default().fg(p.warn)),
+        };
+        lines.push(TLine::from(vec![
+            TSpan::styled(" Text: ", Style::default().fg(p.subtle)),
+            TSpan::styled(tr_text, tr_style),
+        ]));
+        if let Some(rk) = &sel.reason_key {
+            let r_tr = app.l10n_translation(rk).unwrap_or("(untranslated)");
+            lines.push(TLine::from(vec![
+                TSpan::styled(" Lock: ", Style::default().fg(p.subtle)),
+                TSpan::styled(r_tr, Style::default().fg(p.text)),
+            ]));
+        }
+    } else {
+        lines.push(TLine::styled(
+            " Select a Dialogue Line or Choice above to view/edit its locale text.",
+            Style::default().fg(p.muted),
+        ));
+    }
+
+    let lang_badge = app.active_l10n_lang().unwrap_or("none");
+    let title = format!(" Locale [{lang_badge}] (T: edit · [/]: lang · N: +lang · L: hide) ");
+    let widget = Paragraph::new(lines)
+        .style(p.canvas())
+        .wrap(Wrap { trim: false })
+        .block(
+            Block::default()
+                .title(title)
+                .borders(Borders::ALL)
+                .border_style(Style::default().fg(p.accent_alt))
+                .style(p.canvas()),
+        );
+    f.render_widget(widget, area);
 }
 
 fn draw_playtest_pane(f: &mut Frame, app: &App, p: &Palette, area: Rect) {
@@ -347,12 +425,26 @@ fn draw_footer(f: &mut Frame, app: &App, p: &Palette, area: Rect) {
         &[("Tab/↑↓", "Field"), ("Ctrl+N/P", "Suggest"), ("Ctrl+Y/Space", "Accept"), ("Enter", "Confirm"), ("Esc", "Cancel")]
     } else if app.mode == Mode::Playtest {
         &[("1-9", "Choose"), ("s", "Set var"), ("r", "Re-run"), ("R", "Reset"), ("u", "Undo"), ("f", "Roll 20"), ("Esc", "Editor")]
+    } else if app.l10n_open {
+        &[
+            ("L", "Hide Locale"),
+            ("[/]", "Lang"),
+            ("T", "Edit Locale"),
+            ("N", "+Lang"),
+            ("j/k", "Move"),
+            ("e", "Edit Src"),
+            ("s", "Save"),
+            ("p", "Play"),
+            ("?", "Help"),
+            ("q", "Quit"),
+        ]
     } else {
         &[
             ("h/l", "Pane"),
             ("j/k", "Move"),
             ("a", "Add…"),
             ("e", "Edit"),
+            ("L", "Locale"),
             ("C", "Config"),
             ("d", "Del"),
             ("/", "Search"),
@@ -594,6 +686,7 @@ fn draw_help_modal(f: &mut Frame, p: &Palette, area: Rect) {
                 ("Enter / Backspace", "Drill into #if/#roll/#passive/#interject/#select / step up"),
                 ("e  (or E on node)", "Edit statement (or condition) / Edit node ID & decorators"),
                 ("C  (Shift+C)", "storml.toml Config Manager (Characters, Skills, State, Game, Events, Project)"),
+                ("L  (Shift+L)", "Toggle bottom Locale panel (`[`/`]` lang, `T` edit translation, `N` +lang)"),
                 ("d / D", "Delete statement / Delete current node"),
                 ("J / K  (Shift)", "Move selected statement down / up"),
                 ("s / B", "Save .storml files / Build story.ir.json"),

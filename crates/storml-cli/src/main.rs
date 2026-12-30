@@ -37,8 +37,10 @@ fn main() -> ExitCode {
         "check" => cmd_check(rest),
         "build" => cmd_build(rest),
         "fmt" => cmd_fmt(rest),
+        "locale" | "l10n" => cmd_l10n(rest),
         "play" => cmd_play(rest),
         "tui" => cmd_tui(rest),
+        "studio" => cmd_studio(rest),
         "lsp" => cmd_lsp(rest),
         "serve" => cmd_serve(rest),
         "init" => cmd_init(rest),
@@ -55,10 +57,15 @@ fn print_help() {
         "{BOLD}storml{RESET} {} — Story Markup Language CLI & LSP\n\n\
          {BOLD}USAGE:{RESET}\n  \
            storml check <path>                         Parse and static-check a story folder or file\n  \
-           storml build <path> [-o story.ir.json]      Compile story to portable JSON IR\n  \
+           storml build <path> [-o story.ir.json]      Compile story (+ locales/*.toml) to JSON IR\n  \
            storml fmt   <path> [--check]               Format .storml / .storml.md files canonically\n  \
-           storml play  <path> [--entry <node>] [--manual-roll]\n                                              Play story interactively in the terminal\n  \
+           storml locale extract <path> --lang <code>  Extract/merge locales/<code>.toml for translation\n  \
+           storml locale export  <path> --lang <code> [--format csv|po] [-o file]\n                                              Export strings to CSV (Sheets/Excel) or Gettext .po\n  \
+           storml locale import  <path> --lang <code> <file.csv|file.po>\n                                              Import translated CSV or .po back into locales/<code>.toml\n  \
+           storml locale status  <path>                Show translation coverage across locales\n  \
+           storml play  <path> [--entry <node>] [--lang <code>] [--manual-roll]\n                                              Play story interactively in the terminal\n  \
            storml tui   <path> [--theme dark|light]    Launch interactive TUI editor & live playtester\n  \
+           storml studio <path> [--port 7878]          Launch StorML Studio GUI server (Graph + Locale + Playtest)\n  \
            storml lsp   [--lang en|vi]                 Start Language Server (stdio) for Neovim / VS Code\n  \
            storml serve <path> [--port 7878 | --stdio] Start Engine API server (HTTP REST or stdio RPC)\n  \
            storml init  <dir>                          Scaffold a minimal StorML project",
@@ -228,6 +235,58 @@ fn cmd_fmt(args: &[String]) -> ExitCode {
     }
 }
 
+fn cmd_studio(args: &[String]) -> ExitCode {
+    let mut path = PathBuf::from(".");
+    let mut port: u16 = 7878;
+    let mut dist: Option<PathBuf> = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--port" | "-p" => {
+                if let Some(p) = args.get(i + 1).and_then(|s| s.parse().ok()) {
+                    port = p;
+                }
+                i += 2;
+            }
+            "--dist" => {
+                dist = args.get(i + 1).map(PathBuf::from);
+                i += 2;
+            }
+            other => {
+                path = PathBuf::from(other);
+                i += 1;
+            }
+        }
+    }
+    let static_dir = dist.or_else(|| {
+        let local = PathBuf::from("studio/dist");
+        if local.is_dir() {
+            return Some(local);
+        }
+        std::env::current_exe()
+            .ok()
+            .and_then(|e| e.parent().map(|p| p.join("studio-dist")))
+            .filter(|p| p.is_dir())
+    });
+    let mut host = match StoryHost::open_tolerant(&path) {
+        Ok(h) => h,
+        Err(e) => {
+            eprintln!("{RED}error:{RESET} {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let addr = format!("127.0.0.1:{port}");
+    println!("{GREEN}StorML Studio{RESET} running at http://{addr}  (story: {})", path.display());
+    if static_dir.is_none() {
+        println!("{DIM}API-only mode (run `cd studio && npm run dev` or `npm run build` for UI){RESET}");
+    }
+    if let Err(e) = host.serve_http_with_static(&addr, static_dir.as_deref()) {
+        eprintln!("{RED}error:{RESET} {e}");
+        return ExitCode::FAILURE;
+    }
+    ExitCode::SUCCESS
+}
+
 fn cmd_serve(args: &[String]) -> ExitCode {
     let mut path = PathBuf::from(".");
     let mut port: u16 = 7878;
@@ -320,15 +379,212 @@ hero: Bạn có thể chạy `storml check` và `storml play` ngay trong termina
     ExitCode::SUCCESS
 }
 
+fn cmd_l10n(args: &[String]) -> ExitCode {
+    let sub = args.first().map(String::as_str).unwrap_or("status");
+    let rest = if args.len() > 1 { &args[1..] } else { &[] };
+    match sub {
+        "extract" => {
+            let mut path = PathBuf::from(".");
+            let mut lang = String::from("en");
+            let mut out_path: Option<PathBuf> = None;
+            let mut i = 0;
+            while i < rest.len() {
+                match rest[i].as_str() {
+                    "--lang" | "-l" => {
+                        if let Some(l) = rest.get(i + 1) { lang = l.clone(); }
+                        i += 2;
+                    }
+                    "-o" | "--out" => {
+                        out_path = rest.get(i + 1).map(PathBuf::from);
+                        i += 2;
+                    }
+                    other => {
+                        path = PathBuf::from(other);
+                        i += 1;
+                    }
+                }
+            }
+            let Some(story) = load_checked_story(&path) else { return ExitCode::FAILURE };
+            let target = out_path.unwrap_or_else(|| path.join("locales").join(format!("{lang}.toml")));
+            let existing = std::fs::read_to_string(&target).ok();
+            let (rendered, translated, total) = storml_ir::render_locale_toml(&story, &lang, existing.as_deref());
+            if let Some(parent) = target.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            if let Err(e) = std::fs::write(&target, rendered) {
+                eprintln!("{RED}error:{RESET} cannot write {}: {e}", target.display());
+                return ExitCode::FAILURE;
+            }
+            println!(
+                "{GREEN}extracted{RESET} {} ({translated}/{total} strings translated)",
+                target.display()
+            );
+            ExitCode::SUCCESS
+        }
+        "export" => {
+            let mut path = PathBuf::from(".");
+            let mut lang = String::from("en");
+            let mut fmt: Option<String> = None;
+            let mut out_path: Option<PathBuf> = None;
+            let mut i = 0;
+            while i < rest.len() {
+                match rest[i].as_str() {
+                    "--lang" | "-l" => {
+                        if let Some(l) = rest.get(i + 1) { lang = l.clone(); }
+                        i += 2;
+                    }
+                    "--format" | "-f" => {
+                        fmt = rest.get(i + 1).map(|s| s.to_ascii_lowercase());
+                        i += 2;
+                    }
+                    "-o" | "--out" => {
+                        out_path = rest.get(i + 1).map(PathBuf::from);
+                        i += 2;
+                    }
+                    other => {
+                        path = PathBuf::from(other);
+                        i += 1;
+                    }
+                }
+            }
+            let format = fmt.unwrap_or_else(|| {
+                match out_path.as_ref().and_then(|p| p.extension()).and_then(|e| e.to_str()) {
+                    Some("po") | Some("pot") => "po".to_string(),
+                    _ => "csv".to_string(),
+                }
+            });
+            let Some(story) = load_checked_story(&path) else { return ExitCode::FAILURE };
+            let toml_path = path.join("locales").join(format!("{lang}.toml"));
+            let existing = std::fs::read_to_string(&toml_path).ok();
+            let (content, ext) = match format.as_str() {
+                "csv" => (storml_ir::export_locale_csv(&story, existing.as_deref()), "csv"),
+                "po" | "pot" => (storml_ir::export_locale_po(&story, &lang, existing.as_deref()), "po"),
+                other => {
+                    eprintln!("{RED}error:{RESET} unsupported format `{other}` (expected `csv` or `po`)");
+                    return ExitCode::FAILURE;
+                }
+            };
+            let target = out_path.unwrap_or_else(|| path.join("locales").join(format!("{lang}.{ext}")));
+            if let Some(parent) = target.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            if let Err(e) = std::fs::write(&target, content) {
+                eprintln!("{RED}error:{RESET} cannot write {}: {e}", target.display());
+                return ExitCode::FAILURE;
+            }
+            println!("{GREEN}exported{RESET} {} ({format})", target.display());
+            ExitCode::SUCCESS
+        }
+        "import" => {
+            let mut positionals: Vec<PathBuf> = Vec::new();
+            let mut lang = String::from("en");
+            let mut fmt: Option<String> = None;
+            let mut i = 0;
+            while i < rest.len() {
+                match rest[i].as_str() {
+                    "--lang" | "-l" => {
+                        if let Some(l) = rest.get(i + 1) { lang = l.clone(); }
+                        i += 2;
+                    }
+                    "--format" | "-f" => {
+                        fmt = rest.get(i + 1).map(|s| s.to_ascii_lowercase());
+                        i += 2;
+                    }
+                    other => {
+                        positionals.push(PathBuf::from(other));
+                        i += 1;
+                    }
+                }
+            }
+            let (path, input_file) = match positionals.as_slice() {
+                [file] => (PathBuf::from("."), file.clone()),
+                [dir, file, ..] => (dir.clone(), file.clone()),
+                [] => {
+                    eprintln!("{RED}error:{RESET} usage: storml locale import <story_path> --lang <code> <file.csv|file.po>");
+                    return ExitCode::FAILURE;
+                }
+            };
+            let format = fmt.unwrap_or_else(|| {
+                match input_file.extension().and_then(|e| e.to_str()) {
+                    Some("po") | Some("pot") => "po".to_string(),
+                    _ => "csv".to_string(),
+                }
+            });
+            let raw = match std::fs::read_to_string(&input_file) {
+                Ok(s) => s,
+                Err(e) => {
+                    eprintln!("{RED}error:{RESET} cannot read {}: {e}", input_file.display());
+                    return ExitCode::FAILURE;
+                }
+            };
+            let Some(story) = load_checked_story(&path) else { return ExitCode::FAILURE };
+            let toml_path = path.join("locales").join(format!("{lang}.toml"));
+            let existing = std::fs::read_to_string(&toml_path).ok();
+            let res = match format.as_str() {
+                "csv" => storml_ir::import_locale_csv(&story, &lang, &raw, existing.as_deref()),
+                "po" | "pot" => storml_ir::import_locale_po(&story, &lang, &raw, existing.as_deref()),
+                other => {
+                    eprintln!("{RED}error:{RESET} unsupported format `{other}` (expected `csv` or `po`)");
+                    return ExitCode::FAILURE;
+                }
+            };
+            let (rendered, translated, total) = match res {
+                Ok(r) => r,
+                Err(e) => {
+                    eprintln!("{RED}error:{RESET} {e}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            if let Some(parent) = toml_path.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            if let Err(e) = std::fs::write(&toml_path, rendered) {
+                eprintln!("{RED}error:{RESET} cannot write {}: {e}", toml_path.display());
+                return ExitCode::FAILURE;
+            }
+            println!(
+                "{GREEN}imported{RESET} {} -> {} ({translated}/{total} strings translated)",
+                input_file.display(),
+                toml_path.display()
+            );
+            ExitCode::SUCCESS
+        }
+        "status" => {
+            let path = rest.first().map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
+            let Some(story) = load_checked_story(&path) else { return ExitCode::FAILURE };
+            let total = storml_ir::extract_strings(&story).len();
+            if story.locales.is_empty() {
+                println!("{YELLOW}No locales/*.toml found.{RESET} Run `storml locale extract {} --lang en`.", path.display());
+                return ExitCode::SUCCESS;
+            }
+            for (code, table) in &story.locales {
+                let done = table.strings.len();
+                let pct = if total == 0 { 100 } else { (done * 100) / total };
+                println!("  {BOLD}{code:<6}{RESET} {done}/{total} strings ({pct}%), {}/{} characters", table.characters.len(), story.characters.len());
+            }
+            ExitCode::SUCCESS
+        }
+        other => {
+            eprintln!("{RED}error:{RESET} unknown locale subcommand `{other}` (expected `extract`, `export`, `import`, or `status`)");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 fn cmd_play(args: &[String]) -> ExitCode {
     let mut path = PathBuf::from(".");
     let mut entry: Option<String> = None;
+    let mut lang: Option<String> = None;
     let mut manual = false;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
             "--entry" | "-e" => {
                 entry = args.get(i + 1).cloned();
+                i += 2;
+            }
+            "--lang" | "-l" => {
+                lang = args.get(i + 1).cloned();
                 i += 2;
             }
             "--manual-roll" | "-m" => {
@@ -345,6 +601,7 @@ fn cmd_play(args: &[String]) -> ExitCode {
         return ExitCode::FAILURE;
     };
     let mut session = Session::new(story, 0xCAFE_BABE);
+    session.set_locale(lang);
     if manual {
         session.roll_mode = RollMode::Manual;
     }
@@ -507,6 +764,16 @@ fn handle_cmd(line: &str, path: &Path, session: &mut Session, last: &mut StepRes
                     ""
                 };
                 println!("  {id}{DIM}{tag}{RESET}");
+            }
+        }
+        "/lang" => {
+            if arg.is_empty() {
+                let cur = session.locale.as_deref().unwrap_or("default");
+                let avail: Vec<&str> = session.story.locales.keys().map(String::as_str).collect();
+                println!("{CYAN}Active locale:{RESET} {cur}  (available: {:?})", avail);
+            } else {
+                session.set_locale(Some(arg.to_string()));
+                println!("{GREEN}locale{RESET} = {}", session.locale.as_deref().unwrap_or("default"));
             }
         }
         "/reload" => {

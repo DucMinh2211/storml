@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
+toml.workspace = true
 storml-syntax.workspace = true
 storml-world.workspace = true
 storml-check.workspace = true

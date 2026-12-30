@@ -30,5 +30,6 @@ Danh sách theo dõi tiến độ dự án **StorML** (kiến trúc chi tiết x
 ## Để sau (`v0.3+`)
 
 - [x] **TUI Editor (`storml tui` với `ratatui` — [storml-tui](../crates/storml-tui/src/lib.rs)):** duyệt cây node, thêm lời thoại / lựa chọn / `#roll` bằng form không cần nhớ syntax, xem diagnostics trực tiếp, lưu qua `format_document` và chạy thử playtest ngay trong TUI.
-- [ ] **GUI Node Graph Editor (`storml studio` với Tauri / `egui`):** kéo-thả node như BG3 Editor, lưu tọa độ tách riêng vào `.storml/layout.json`.
-- [ ] **Tích hợp chính thức vào `muc-nom`:** chuyển lời thoại Đền Thiết Tượng và các đền mới từ `src/content/story.ts` sang Story Base của StorML.
+- [x] **Localization (`storml l10n` + `locales/*.toml`):** tự động gắn key xác định (`<node>.l0`, `<node>.c0`, `<node>.c0.reason`), lệnh `storml l10n extract` (merge không ghi đè bản dịch cũ) và `storml l10n status`, nhúng `locales/*.toml` vào `story.ir.json`, đổi ngôn ngữ lúc chạy qua `storml play --lang` / `/lang`, `storml-vm`, `storml-api` và `sdk/ts/storml-client.ts`.
+- [x] **Tích hợp chính thức vào `muc-nom`:** chuyển toàn bộ lời thoại Đền Thiết Tượng sang Story Base StorML (kèm song ngữ `vi` / `en`).
+- [x] **GUI Node Graph Editor (`storml studio` + [studio/](../studio/)):** Node Graph (React Flow + auto-layout lưu tách vào `.storml/layout.json`), kéo nối cạnh `->`, Inspector sửa thoại, Live Playtest drawer, bảng **Locale** dạng spreadsheet (export/import CSV & `.po`), kèm vỏ desktop **Tauri v2** và GitHub Actions CI/CD (`.github/workflows/ci.yml`, `release.yml`).

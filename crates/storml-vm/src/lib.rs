@@ -139,6 +139,8 @@ pub struct Session {
     pub story: Story,
     pub state: BTreeMap<String, Value>,
     pub game: BTreeMap<String, Value>,
+    /// Active localization code (e.g. `Some("en")`). `None` uses original source text.
+    pub locale: Option<String>,
     pub roll_mode: RollMode,
     /// Optional forced raw die roll for CLI testing (`/roll 20`). Consumed on next roll.
     pub forced_roll: Option<i64>,
@@ -162,6 +164,7 @@ impl Session {
             story,
             state,
             game,
+            locale: None,
             roll_mode: RollMode::Auto,
             forced_roll: None,
             used_choices: BTreeSet::new(),
@@ -352,6 +355,10 @@ impl Session {
         })
     }
 
+    pub fn set_locale(&mut self, locale: Option<String>) {
+        self.locale = locale.filter(|s| !s.is_empty() && s != "default");
+    }
+
     pub fn hot_reload(&mut self, story: Story) {
         self.story = story;
     }
@@ -404,12 +411,14 @@ impl Session {
 
             match stmt {
                 Stmt::Line(l) => {
-                    let text = self.render_segs(&l.text);
+                    let segs = l
+                        .key
+                        .as_deref()
+                        .and_then(|k| self.localized_segs(k))
+                        .unwrap_or(&l.text);
+                    let text = self.render_segs(segs);
                     let (speaker_name, speaker_role) = match &l.speaker {
-                        Some(id) => match self.story.characters.get(id) {
-                            Some(c) => (Some(c.name.clone()), c.role.clone()),
-                            None => (Some(id.clone()), None),
-                        },
+                        Some(id) => self.localized_speaker(id),
                         None => (None, None),
                     };
                     let attrs: BTreeMap<String, String> = l.attrs.into_iter().collect();
@@ -437,11 +446,25 @@ impl Session {
                     if !enabled && self.story.rules.lock_display == "hidden" {
                         continue;
                     }
+                    let segs = c
+                        .key
+                        .as_deref()
+                        .and_then(|k| self.localized_segs(k))
+                        .unwrap_or(&c.text);
+                    let lock_reason = if enabled {
+                        None
+                    } else {
+                        c.key
+                            .as_deref()
+                            .and_then(|k| self.localized_segs(&format!("{k}.reason")))
+                            .map(|s| self.render_segs(s))
+                            .or_else(|| c.reason.clone())
+                    };
                     let rendered = RenderedChoice {
                         index: collected.len(),
-                        text: self.render_segs(&c.text),
+                        text: self.render_segs(segs),
                         enabled,
-                        lock_reason: if enabled { None } else { c.reason.clone() },
+                        lock_reason,
                         once: !c.sticky,
                         is_fallback: c.fallback,
                     };
@@ -737,6 +760,28 @@ impl Session {
         x
     }
 
+    fn localized_segs(&self, key: &str) -> Option<&[Seg]> {
+        let loc = self.locale.as_deref()?;
+        self.story.locales.get(loc)?.strings.get(key).map(Vec::as_slice)
+    }
+
+    fn localized_speaker(&self, id: &str) -> (Option<String>, Option<String>) {
+        let base = self.story.characters.get(id);
+        let loc = self
+            .locale
+            .as_deref()
+            .and_then(|l| self.story.locales.get(l))
+            .and_then(|t| t.characters.get(id));
+        let name = loc
+            .and_then(|c| c.name.clone())
+            .or_else(|| base.map(|c| c.name.clone()))
+            .or_else(|| Some(id.to_string()));
+        let role = loc
+            .and_then(|c| c.role.clone())
+            .or_else(|| base.and_then(|c| c.role.clone()));
+        (name, role)
+    }
+
     fn render_segs(&self, segs: &[Seg]) -> String {
         let mut out = String::new();
         for seg in segs {
@@ -967,5 +1012,45 @@ moi: Ái chà!
         let mut s2 = Session::new(story, 1);
         s2.game.insert("hour".into(), Value::Int(15));
         assert_eq!(s2.start(None).unwrap().lines[0].text, "Không phải giờ trưa.");
+    }
+
+    #[test]
+    fn switches_locale_and_falls_back() {
+        let src = r#"
+# intro
+@entry
+moi: Xin chào {game.name}!
++ [Bắt đầu] -> END
+* [Khóa] #require(flags.key, reason: "Cần chìa") -> END
+"#;
+        let proj = Project::from_sources(
+            PathBuf::new(),
+            None,
+            vec![("l.storml".into(), PathBuf::from("l.storml"), src.into())],
+        );
+        let mut story = compile(&proj);
+        let loc_toml = r#"
+[characters.moi]
+name = "Spirit Moi"
+role = "Guide"
+
+[strings]
+"intro.l0" = "Hello {game.name}!"
+"intro.c0" = "Start"
+"intro.c1.reason" = "Key required"
+"#;
+        story.locales.insert("en".into(), storml_ir::parse_locale_toml(loc_toml).unwrap());
+
+        let mut s = Session::new(story, 1);
+        s.game.insert("name".into(), Value::Str("Minh".into()));
+        s.set_locale(Some("en".into()));
+        let r = s.start(None).unwrap();
+        assert_eq!(r.lines[0].speaker_name.as_deref(), Some("Spirit Moi"));
+        assert_eq!(r.lines[0].speaker_role.as_deref(), Some("Guide"));
+        assert_eq!(r.lines[0].text, "Hello Minh!");
+        assert_eq!(r.choices[0].text, "Start");
+        // Missing key falls back to source text, while lock_reason uses localized key.
+        assert_eq!(r.choices[1].text, "Khóa");
+        assert_eq!(r.choices[1].lock_reason.as_deref(), Some("Key required"));
     }
 }

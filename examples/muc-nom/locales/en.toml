@@ -1,0 +1,95 @@
+[meta]
+locale = "en"
+name = "English"
+
+[characters.bandit]
+# src: Tên cướp
+name = "The Masked Bandit"
+# src: Áo giáp giặc, mặt bịt khăn
+role = "Enemy armor, cloth over his face"
+
+[characters.ca]
+# src: Hồn anh Cả
+name = "Spirit of Elder Brother Cả"
+# src: Người đứng búa, đệ tử ruột
+role = "Hammer-bearer, chief apprentice"
+
+[characters.moi]
+# src: Hồn cu Mồi
+name = "Spirit of Little Mồi"
+# src: Người nhóm lò
+role = "Hearth tender"
+
+[characters.soi]
+# src: Hồn chị Soi
+name = "Spirit of Sister Soi"
+# src: Người canh màu thép
+role = "Keeper of the steel's glow"
+
+[strings]
+# src: Dưới lòng kênh khô cạn, một kẻ mặc áo giáp giặc đang quỳ bên nửa lưỡi kiếm gãy cắm trong bùn.
+"bandit_encounter.l0" = "Along the drained channel bed, a figure in enemy armor kneels beside half a broken blade stuck in the mud."
+# src: ... Ngươi đừng nhìn ta.
+"bandit_encounter.l1" = "... Don't look at me."
+# src: Để ý kỹ mũi đao hắn kìa. Không phải kiểu đao của giặc đâu.
+"bandit_encounter.l2" = "Look closely at the tip of his blade. That's no enemy sabre."
+# src: Ấn cửa chính điện ở trong người ta đây. Muốn lấy thì bước xuống.
+"bandit_encounter.l3" = "The inner hall's seal is right here on me. Step down if you want it."
+# src: [Thuyết phục] Nhắc tới thanh kiếm khắc tên dưới bùn
+"bandit_encounter.c0" = "[Persuasion] Mention the inscribed blade in the mud"
+# src: [Mở cửa tắt] Đưa Ấn Đồng Đúc
+"bandit_encounter.c1" = "[Shortcut] Present the Cast Bronze Seal"
+# src: Cần đúc Ấn Đồng ở lò sảnh
+"bandit_encounter.c1.reason" = "Requires casting the Bronze Seal at the hall forge"
+# src: Rút bùa nghênh chiến
+"bandit_encounter.c2" = "Draw talisman and fight"
+# src: Lùi lại lên sảnh
+"bandit_encounter.c3" = "Retreat back up to the hall"
+# src: Sao ngươi biết chuyện thanh kiếm thầy rèn riêng?! ... Cầm lấy ấn rồi lên chính điện mà tự nhìn cái bia!
+"bandit_encounter.persuade_blade.l0" = "How do you know about the sword Master forged in secret?! ... Take the seal and go up to the inner hall to see the stele yourself!"
+# src: Ngươi tinh mắt đấy. Nể lá thư ấn son trên tay ngươi, ta cho ngươi qua một lần này.
+"bandit_encounter.persuade_blade.l1" = "Sharp eyes. Out of respect for the vermilion-sealed letter in your hand, I'll let you pass this once."
+# src: Đừng nhắc tới thanh kiếm đó trước mặt ta!
+"bandit_encounter.persuade_blade.l2" = "Don't speak of that sword in front of me!"
+# src: Dám khơi chuyện cũ! Đỡ nhát đao này!
+"bandit_encounter.persuade_blade.l3" = "You dare dig up the past?! Take this!"
+# src: Rút bùa ra đi, người của vua!
+"bandit_encounter.start_fight.l0" = "Draw your talisman, king's envoy!"
+# src: Cất ngay chữ ấy đi! Đừng gọi ai của cái lò này xuống đây!
+"bandit_soul_shock.l0" = "Put that glyph away! Don't summon anyone from this forge down here!"
+# src: Ơ, ai đấy? Người của vua à? Thầy đang bận lắm, nhưng em rảnh! Lửa trong đền là lửa của em đấy nhé.
+"moi_stele.l0" = "Oh, who's there? The king's envoy? Master is super busy, but I'm free! All the fire in this temple is mine, you know!"
+# src: Bạn ghi nhớ nét {ruby("火", "hỏa")} vào sổ tay (nhấn {game.book_key} để xem). Hiện có {len(components)} phần chữ.
+"moi_stele.l1" = "You note the stroke {ruby(\"火\", \"fire\")} in your notebook (press {game.book_key} to view). You now know {len(components)} glyph components."
+# src: Lại gặp ngươi rồi! Có chuyện gì cần hỏi em nữa không?
+"moi_stele.l2" = "You again! Anything else you want to ask me?"
+# src: Hỏi cách qua lò đúc ấn
+"moi_stele.c0" = "Ask how to get past the casting forge"
+# src: Hỏi chuyện đời của cu Mồi
+"moi_stele.c1" = "Ask about Little Mồi's life"
+# src: Hỏi chị Soi về tên cướp dưới hang
+"moi_stele.c2" = "Ask Sister Soi about the bandit in the cave"
+# src: Xuống hang ngập gặp Tên cướp
+"moi_stele.c3" = "Descend into the flooded cave to face the Bandit"
+# src: Cảm ơn em
+"moi_stele.c4" = "Thank you, little one"
+# src: Nước dưới hang rút cạn rồi kìa! Xuống đó lấy khuôn ấn mang lên lò trong sảnh đi.
+"moi_stele.ask_puzzle.l0" = "The water in the cave has drained! Head down there, grab the seal mold, and bring it up to the hall forge."
+# src: Lò nguội ngắt thế này, đồng đủ rồi thì chỉ cần một mồi lửa của em thôi!
+"moi_stele.ask_puzzle.l1" = "The hearth is stone cold—once you have enough bronze, all it needs is a spark of my fire!"
+# src: Em là con nhà nghèo dưới làng. Năm đói, mẹ dắt em lên đền xin ăn.
+"moi_stele.life_1.l0" = "I'm a poor kid from the village below. During the famine year, my mother led me up to the temple to beg for food."
+# src: Thầy không nói gì, chỉ đưa em cái que cời than. Từ hôm ấy em giữ lửa.
+"moi_stele.life_1.l1" = "Master didn't say a word—just handed me the charcoal poker. I've tended the fire ever since."
+# src: Cháy lên nào!
+"moi_talisman_bark.l0" = "Burn bright!"
+# src: Lửa của em chưa tắt đêm nào đâu nhé!
+"moi_talisman_bark.l1" = "My fire has never gone out a single night!"
+# src: Giữ cho ấm tay!
+"moi_talisman_bark.l2" = "Keep your hands warm!"
+# src: Bịt mặt, mặc giáp giặc. Người lạ thì cần gì bịt mặt?
+"soi_about_bandit.l0" = "Face covered, wearing enemy armor. Why would a stranger need to hide his face?"
+# src: Ngươi có nhìn tay hắn không? Tay cầm búa lâu năm thì chai khác tay cầm đao.
+"soi_about_bandit.l1" = "Did you look at his hands? Years of swinging a hammer leave different calluses than gripping a sabre."
+# src: [Thấu cảm — Thành công] Bạn chợt nhớ vết chai hổ khẩu y hệt trên tay anh Cả.
+"soi_about_bandit.l2" = "[Insight — Success] You suddenly recall the exact same thumb-web callus on Elder Brother Cả's hand."

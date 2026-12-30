@@ -195,5 +195,26 @@ mod tests {
         }
         assert_eq!(app.project.files.len(), files_before + 1);
         assert_eq!(app.project.files.last().unwrap().rel, "stories/chapter2.storml.md");
+
+        // Inline L10n panel (`L` in Editor mode) loads `en` locale and resolves selected statement key
+        update::handle_key(&mut app, key(KeyCode::Char('L')));
+        assert!(app.l10n_open);
+        assert!(app.l10n_locales.iter().any(|l| l == "en"));
+        assert_eq!(app.active_l10n_lang(), Some("en"));
+        // Select `soi_about_bandit` (or first node with a top-level Line/Choice) and verify key lookup
+        let found = (0..app.visible.len()).find_map(|ni| {
+            app.node_sel = ni;
+            app.scope.clear();
+            let count = app.center_item_count();
+            (0..count).find_map(|si| {
+                app.stmt_sel = si;
+                app.selected_stmt_l10n()
+            })
+        });
+        let sel = found.expect("at least one statement should have l10n key");
+        assert!(app.l10n_translation(&sel.key).is_some(), "missing translation for {}", sel.key);
+        // Toggle off with `L`
+        update::handle_key(&mut app, key(KeyCode::Char('L')));
+        assert!(!app.l10n_open);
     }
 }

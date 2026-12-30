@@ -3,6 +3,8 @@
 //! - HTTP/1.1 JSON REST server (with CORS for web games like Mực Nôm on Vite)
 //! - Line-delimited JSON-RPC 2.0 over `stdio` for subprocess engine integration (Godot, Unity, Unreal, etc.)
 
+mod studio;
+
 use std::collections::BTreeMap;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -25,6 +27,18 @@ pub struct StoryHost {
 impl StoryHost {
     pub fn open(path: &Path) -> Result<Self, String> {
         let story = load_story(path)?;
+        Ok(Self {
+            root: path.to_path_buf(),
+            story,
+            sessions: BTreeMap::new(),
+            next_id: 1,
+        })
+    }
+
+    /// Opens a story folder for Studio editing even if the project currently has check errors.
+    pub fn open_tolerant(path: &Path) -> Result<Self, String> {
+        let proj = Project::load(path)?;
+        let story = compile(&proj);
         Ok(Self {
             root: path.to_path_buf(),
             story,
@@ -77,6 +91,9 @@ impl StoryHost {
                 if params.get("roll_mode").and_then(Json::as_str) == Some("manual") {
                     session.roll_mode = RollMode::Manual;
                 }
+                if let Some(loc) = params.get("locale").and_then(Json::as_str) {
+                    session.set_locale(Some(loc.to_string()));
+                }
                 apply_map_patch(params.get("state"), &mut session.state);
                 apply_map_patch(params.get("game"), &mut session.game);
                 let entry = params.get("entry").and_then(Json::as_str);
@@ -127,6 +144,40 @@ impl StoryHost {
                 let step = s.undo()?;
                 Ok(json!({ "session_id": sid, "step": step }))
             }
+            "studio.project" => studio::project_snapshot(&self.root),
+            "studio.layout" => studio::save_layout(&self.root, params),
+            "studio.node.save" => {
+                let snap = studio::save_node(&self.root, params)?;
+                let _ = self.reload();
+                Ok(snap)
+            }
+            "studio.node.connect" => {
+                let snap = studio::connect_nodes(&self.root, params)?;
+                let _ = self.reload();
+                Ok(snap)
+            }
+            "studio.node.delete" => {
+                let snap = studio::delete_node(&self.root, params)?;
+                let _ = self.reload();
+                Ok(snap)
+            }
+            "studio.locale.save" => {
+                let snap = studio::save_locale(&self.root, params)?;
+                let _ = self.reload();
+                Ok(snap)
+            }
+            "studio.locale.export" => studio::export_locale(&self.root, params),
+            "studio.locale.import" => {
+                let snap = studio::import_locale(&self.root, params)?;
+                let _ = self.reload();
+                Ok(snap)
+            }
+            "studio.manifest.save" => {
+                let snap = studio::save_manifest(&self.root, params)?;
+                let _ = self.reload();
+                Ok(snap)
+            }
+            "studio.build" => studio::build_story_ir(&self.root, params),
             other => Err(format!("unknown method `{other}`")),
         }
     }
@@ -181,14 +232,19 @@ impl StoryHost {
 
     /// Starts a lightweight HTTP/1.1 JSON REST server with CORS enabled.
     pub fn serve_http(&mut self, addr: &str) -> io::Result<()> {
+        self.serve_http_with_static(addr, None)
+    }
+
+    /// Starts HTTP/1.1 JSON REST server + optional static directory for StorML Studio UI.
+    pub fn serve_http_with_static(&mut self, addr: &str, static_dir: Option<&Path>) -> io::Result<()> {
         let listener = TcpListener::bind(addr)?;
         for stream in listener.incoming().flatten() {
-            let _ = self.handle_http(stream);
+            let _ = self.handle_http(stream, static_dir);
         }
         Ok(())
     }
 
-    fn handle_http(&mut self, mut stream: TcpStream) -> io::Result<()> {
+    fn handle_http(&mut self, mut stream: TcpStream, static_dir: Option<&Path>) -> io::Result<()> {
         let mut reader = BufReader::new(stream.try_clone()?);
         let mut req_line = String::new();
         if reader.read_line(&mut req_line)? == 0 {
@@ -196,7 +252,8 @@ impl StoryHost {
         }
         let mut parts = req_line.split_whitespace();
         let verb = parts.next().unwrap_or("");
-        let path = parts.next().unwrap_or("/");
+        let raw_path = parts.next().unwrap_or("/");
+        let path = raw_path.split('?').next().unwrap_or(raw_path);
 
         let mut content_len = 0usize;
         loop {
@@ -215,6 +272,14 @@ impl StoryHost {
         if content_len > 0 {
             reader.read_exact(&mut body)?;
         }
+
+        // Serve static Studio UI assets for non-API GET requests when configured.
+        if verb == "GET" && !path.starts_with("/api/") && path != "/rpc" {
+            if let Some(dir) = static_dir {
+                return serve_static(&mut stream, dir, path);
+            }
+        }
+
         let params: Json = if body.is_empty() {
             json!({})
         } else {
@@ -236,6 +301,16 @@ impl StoryHost {
             "/api/v1/session/roll" => Some("session.roll".into()),
             "/api/v1/session/state" => Some("session.state".into()),
             "/api/v1/session/undo" => Some("session.undo".into()),
+            "/api/v1/studio/project" => Some("studio.project".into()),
+            "/api/v1/studio/layout" => Some("studio.layout".into()),
+            "/api/v1/studio/node/save" => Some("studio.node.save".into()),
+            "/api/v1/studio/node/connect" => Some("studio.node.connect".into()),
+            "/api/v1/studio/node/delete" => Some("studio.node.delete".into()),
+            "/api/v1/studio/locale/save" => Some("studio.locale.save".into()),
+            "/api/v1/studio/locale/export" => Some("studio.locale.export".into()),
+            "/api/v1/studio/locale/import" => Some("studio.locale.import".into()),
+            "/api/v1/studio/manifest/save" => Some("studio.manifest.save".into()),
+            "/api/v1/studio/build" => Some("studio.build".into()),
             "/rpc" => params.get("method").and_then(Json::as_str).map(str::to_string),
             _ => None,
         };
@@ -252,6 +327,34 @@ impl StoryHost {
             Err(e) => write_http(&mut stream, "400 Bad Request", &json!({ "error": e }).to_string()),
         }
     }
+}
+
+fn serve_static(stream: &mut TcpStream, dir: &Path, req_path: &str) -> io::Result<()> {
+    let clean = req_path.trim_start_matches('/');
+    if clean.contains("..") {
+        return write_http(stream, "403 Forbidden", r#"{"error":"forbidden"}"#);
+    }
+    let candidate = if clean.is_empty() { dir.join("index.html") } else { dir.join(clean) };
+    let target = if candidate.is_file() { candidate } else { dir.join("index.html") };
+    let Ok(bytes) = std::fs::read(&target) else {
+        return write_http(stream, "404 Not Found", r#"{"error":"studio dist not built"}"#);
+    };
+    let mime = match target.extension().and_then(|e| e.to_str()) {
+        Some("html") => "text/html; charset=utf-8",
+        Some("js") | Some("mjs") => "application/javascript; charset=utf-8",
+        Some("css") => "text/css; charset=utf-8",
+        Some("svg") => "image/svg+xml",
+        Some("png") => "image/png",
+        Some("json") => "application/json; charset=utf-8",
+        _ => "application/octet-stream",
+    };
+    write!(
+        stream,
+        "HTTP/1.1 200 OK\r\nContent-Type: {mime}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        bytes.len()
+    )?;
+    stream.write_all(&bytes)?;
+    stream.flush()
 }
 
 fn write_http(stream: &mut TcpStream, status: &str, body: &str) -> io::Result<()> {
@@ -330,5 +433,15 @@ mod tests {
         assert!(s.contains("Hello J!"), "{s}");
         assert!(s.contains("Hey!"), "{s}");
         assert!(s.contains("\"ended\""), "{s}");
+    }
+
+    #[test]
+    fn studio_project_snapshot_returns_graph_and_locales() {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/muc-nom");
+        let mut host = StoryHost::open_tolerant(&dir).unwrap();
+        let snap = host.dispatch("studio.project", &json!({})).unwrap();
+        assert!(snap["nodes"].as_array().unwrap().len() >= 5);
+        assert!(!snap["edges"].as_array().unwrap().is_empty());
+        assert!(snap["locales"]["langs"].as_array().unwrap().iter().any(|v| v == "en"));
     }
 }

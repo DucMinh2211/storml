@@ -435,6 +435,7 @@ impl NodeBuilder {
             speaker: Some(speaker.to_string()),
             attrs: Vec::new(),
             text: vec![Seg::Text(text.to_string())],
+            key: None,
             span: Span::default(),
         }));
         self
@@ -445,6 +446,7 @@ impl NodeBuilder {
             speaker: None,
             attrs: vec![("style".into(), "narration".into())],
             text: vec![Seg::Text(text.to_string())],
+            key: None,
             span: Span::default(),
         }));
         self
@@ -460,6 +462,7 @@ impl NodeBuilder {
             fallback: false,
             divert: Some(Divert { call: false, target, span: Span::default() }),
             body: Vec::new(),
+            key: None,
             span: Span::default(),
         }));
         self

@@ -11,7 +11,7 @@ use crossterm::terminal::{disable_raw_mode, enable_raw_mode};
 use storml_vm::Session;
 
 const COMMANDS: &[&str] = &[
-    "/help", "/state", "/set ", "/game ", "/push ", "/roll ", "/back", "/jump ", "/nodes", "/reload", "/quit",
+    "/help", "/state", "/set ", "/game ", "/push ", "/roll ", "/back", "/jump ", "/lang ", "/nodes", "/reload", "/quit",
 ];
 
 pub fn read_line_interactive(prompt: &str, session: &Session, history: &mut Vec<String>) -> io::Result<Option<String>> {
@@ -217,6 +217,11 @@ pub fn complete(input: &str, session: &Session) -> Vec<String> {
             .keys()
             .filter(|k| k.starts_with(arg))
             .map(|k| format!("/game {k} = "))
+            .collect(),
+        "/lang" => std::iter::once("default".to_string())
+            .chain(session.story.locales.keys().cloned())
+            .filter(|k| k.starts_with(arg))
+            .map(|k| format!("/lang {k}"))
             .collect(),
         _ => Vec::new(),
     }

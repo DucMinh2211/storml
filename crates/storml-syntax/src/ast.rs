@@ -85,6 +85,8 @@ pub struct Line {
     pub speaker: Option<String>,
     pub attrs: Vec<(String, String)>,
     pub text: Vec<Seg>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
     pub span: Span,
 }
 
@@ -101,6 +103,8 @@ pub struct Choice {
     pub divert: Option<Divert>,
     /// Indented lines under the choice.
     pub body: Vec<Stmt>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
     pub span: Span,
 }
 

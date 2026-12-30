@@ -76,7 +76,14 @@ storml init my-story                            # Scaffold a new project
 storml check examples/muc-nom                   # Parse & static-check a story folder
 storml build examples/muc-nom -o story.ir.json  # Compile to portable JSON IR
 storml fmt examples/muc-nom [--check]           # Canonical round-trip formatter
-storml play examples/muc-nom                    # Interactive terminal player
+storml play examples/muc-nom [--lang en]        # Interactive terminal player (with optional locale)
+storml tui examples/muc-nom [--theme dark|light]# Interactive TUI editor (`L` toggles bottom Locale panel)
+storml locale extract examples/muc-nom --lang en# Extract/merge locale strings into locales/<lang>.toml
+storml locale export examples/muc-nom --lang en --format csv|po -o en.csv
+                                                # Export to CSV (Google Sheets/Excel) or Gettext .po
+storml locale import examples/muc-nom --lang en en.csv
+                                                # Import translated CSV or .po back into locales/<lang>.toml
+storml locale status examples/muc-nom           # Show translation coverage per locale
 storml lsp [--lang en|vi]                       # Start LSP server (stdio)
 storml serve examples/muc-nom --port 7878       # Start HTTP REST Engine API (+ CORS)
 storml serve examples/muc-nom --stdio           # Start JSON-RPC 2.0 Engine API over stdio

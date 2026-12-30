@@ -480,6 +480,7 @@ dependencies = [
  "storml-syntax",
  "storml-vm",
  "storml-world",
+ "toml",
 ]
 
 [[package]]
@@ -513,6 +514,7 @@ dependencies = [
  "serde",
  "storml-syntax",
  "storml-world",
+ "toml",
 ]
 
 [[package]]

@@ -361,7 +361,7 @@ impl Parser {
             self.pos += 1;
             let text = self.text(rest.trim(), &l);
             let attrs = vec![("style".to_string(), "narration".to_string())];
-            return Some(Stmt::Line(Line { speaker: None, attrs, text, span }));
+            return Some(Stmt::Line(Line { speaker: None, attrs, text, key: None, span }));
         }
         if let Some(kw) = directive_kw(t).map(str::to_string) {
             return self.directive(&kw, &l);
@@ -370,9 +370,9 @@ impl Parser {
         Some(Stmt::Line(match split_dialogue(t) {
             Some((speaker, attrs, rest)) => {
                 let text = self.text(rest, &l);
-                Line { speaker: Some(speaker.to_string()), attrs, text, span }
+                Line { speaker: Some(speaker.to_string()), attrs, text, key: None, span }
             }
-            None => Line { speaker: None, attrs: Vec::new(), text: self.text(t, &l), span },
+            None => Line { speaker: None, attrs: Vec::new(), text: self.text(t, &l), key: None, span },
         }))
     }
 
@@ -481,6 +481,7 @@ impl Parser {
             fallback: false,
             divert: None,
             body: Vec::new(),
+            key: None,
             span,
         };
         if let Some(toks) = self.lex_sub(l, after) {

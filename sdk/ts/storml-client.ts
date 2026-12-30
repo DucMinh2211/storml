@@ -81,6 +81,7 @@ export interface PushResult {
 export interface StartOptions {
   session_id?: string;
   entry?: string;
+  locale?: string;
   state?: Record<string, StormlValue>;
   game?: Record<string, StormlValue>;
   roll_mode?: "auto" | "manual";
@@ -171,9 +172,16 @@ export class StormlHttpClient {
 
 /* ---------- Offline Browser Runner for compiled `story.ir.json` ---------- */
 
+export interface LocaleTable {
+  name?: string | null;
+  characters?: Record<string, { name?: string | null; role?: string | null }>;
+  strings?: Record<string, any[]>;
+}
+
 export interface CompiledStory {
   ir_version: number;
   name: string;
+  locale?: string;
   entry: string | null;
   rules: { dice_count: number; dice_sides: number; crit_success: number; crit_failure: number; lock_display: string };
   characters: Record<string, { name: string; role?: string | null; portrait?: string | null }>;
@@ -182,16 +190,18 @@ export interface CompiledStory {
   game_mocks: Record<string, StormlValue>;
   extern_mocks: Record<string, StormlValue>;
   nodes: Record<string, { id: string; entry: boolean; hub: boolean; push: any; body: any[] }>;
+  locales?: Record<string, LocaleTable>;
 }
 
 /**
  * Runs a compiled `story.ir.json` bundle directly in the browser (no server required).
- * Supports custom `extern` query callbacks for live game engine integration (e.g. Mực Nôm).
+ * Supports runtime locale switching (`setLocale("en")`) and custom `extern` query callbacks.
  */
 export class StormlBundleClient {
   public readonly story: CompiledStory;
   public state: Record<string, StormlValue>;
   public game: Record<string, StormlValue>;
+  public locale: string | null = null;
   private queries = new Map<string, (...args: StormlValue[]) => StormlValue>();
   private usedChoices = new Set<string>();
   private usedPush = new Set<string>();
@@ -209,11 +219,20 @@ export class StormlBundleClient {
     this.rng = seed || 0xcafebabe;
   }
 
+  setLocale(locale: string | null) {
+    this.locale = locale && locale !== "default" ? locale : null;
+  }
+
+  availableLocales(): string[] {
+    return Object.keys(this.story.locales ?? {});
+  }
+
   registerQuery(name: string, fn: (...args: StormlValue[]) => StormlValue) {
     this.queries.set(name, fn);
   }
 
   start(opts: StartOptions = {}): StepResult {
+    if (opts.locale !== undefined) this.setLocale(opts.locale);
     if (opts.state) Object.assign(this.state, opts.state);
     if (opts.game) Object.assign(this.game, opts.game);
     const id = opts.entry ?? this.story.entry;
@@ -284,14 +303,15 @@ export class StormlBundleClient {
         break;
       }
       if (key === "line") {
-        const text = this.renderSegs(payload.text);
-        const ch = payload.speaker ? this.story.characters[payload.speaker] : undefined;
+        const segs = (payload.key && this.localizedSegs(payload.key)) || payload.text;
+        const text = this.renderSegs(segs);
+        const sp = payload.speaker ? this.localizedSpeaker(payload.speaker) : { name: null, role: null };
         const attrs: Record<string, string> = Object.fromEntries(payload.attrs ?? []);
         const waitSec = parseFloat((attrs.wait ?? attrs.duration ?? "").replace(/s$/, ""));
         lines.push({
           speaker_id: payload.speaker ?? null,
-          speaker_name: payload.speaker ? (ch?.name ?? payload.speaker) : null,
-          speaker_role: ch?.role ?? null,
+          speaker_name: sp.name,
+          speaker_role: sp.role,
           text,
           attrs,
           duration_ms: Number.isFinite(waitSec) ? Math.round(waitSec * 1000) : Math.max(1800, text.length * 60),
@@ -302,14 +322,16 @@ export class StormlBundleClient {
         if (payload.cond && !this.truthy(this.eval(payload.cond))) continue;
         const enabled = payload.require ? this.truthy(this.eval(payload.require)) : true;
         if (!enabled && this.story.rules.lock_display === "hidden") continue;
+        const segs = (payload.key && this.localizedSegs(payload.key)) || payload.text;
+        const reasonSegs = payload.key && !enabled ? this.localizedSegs(`${payload.key}.reason`) : null;
         collected.push({
           id: cid,
           choice: payload,
           rendered: {
             index: collected.length,
-            text: this.renderSegs(payload.text),
+            text: this.renderSegs(segs),
             enabled,
-            lock_reason: enabled ? null : (payload.reason ?? null),
+            lock_reason: enabled ? null : (reasonSegs ? this.renderSegs(reasonSegs) : (payload.reason ?? null)),
             once: !payload.sticky,
             is_fallback: Boolean(payload.fallback),
           },
@@ -418,6 +440,20 @@ export class StormlBundleClient {
   private pickRollBranch(branches: any[], outcome: string): any[] | null {
     const find = (o: string) => branches.find((b) => b.outcome === o)?.body ?? null;
     return find(outcome) ?? (outcome === "crit_success" ? find("success") : outcome === "crit_failure" ? find("failure") : null);
+  }
+
+  private localizedSegs(key: string): any[] | null {
+    if (!this.locale) return null;
+    return this.story.locales?.[this.locale]?.strings?.[key] ?? null;
+  }
+
+  private localizedSpeaker(id: string): { name: string | null; role: string | null } {
+    const base = this.story.characters[id];
+    const loc = this.locale ? this.story.locales?.[this.locale]?.characters?.[id] : undefined;
+    return {
+      name: loc?.name ?? base?.name ?? id,
+      role: loc?.role ?? base?.role ?? null,
+    };
   }
 
   private renderSegs(segs: any[]): string {

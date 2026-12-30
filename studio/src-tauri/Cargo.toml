@@ -1,0 +1,17 @@
+[package]
+name = "storml-studio"
+version = "0.1.0"
+description = "StorML Studio — Visual Node Graph & Locale Editor (Desktop + Android)"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+
+[lib]
+name = "storml_studio_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+storml-api = { path = "../../crates/storml-api" }

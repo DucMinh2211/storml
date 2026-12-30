@@ -1,5 +1,6 @@
 //! Pure application state (Model in TEA) for `storml-tui` with recursive nested block editing.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use storml_check::{check_project, CheckResult};
@@ -147,6 +148,8 @@ pub enum FormKind {
     EditEvent(String),
     EditProjectSettings,
     PlaytestSetVar,
+    EditLocaleText { key: String, reason_key: Option<String> },
+    AddLocale,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -285,10 +288,23 @@ pub struct App {
     pub should_quit: bool,
     pub status_msg: String,
     pub overlay: Overlay,
+    // Inline L10n panel (Editor mode only, toggled via `L`)
+    pub l10n_open: bool,
+    pub l10n_locales: Vec<String>,
+    pub l10n_lang_idx: usize,
+    pub l10n_cache: BTreeMap<String, BTreeMap<String, String>>,
     // Playtest state
     pub session: Option<Session>,
     pub last_step: Option<StepResult>,
     pub play_log: Vec<String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct SelectedL10n {
+    pub key: String,
+    pub source: String,
+    pub reason_key: Option<String>,
+    pub reason_source: Option<String>,
 }
 
 impl App {
@@ -317,12 +333,65 @@ impl App {
             should_quit: false,
             status_msg: "Ready. Press `?` for full keymap; `Enter` drills into #if/#roll/#passive blocks.".into(),
             overlay: Overlay::None,
+            l10n_open: false,
+            l10n_locales: Vec::new(),
+            l10n_lang_idx: 0,
+            l10n_cache: BTreeMap::new(),
             session: None,
             last_step: None,
             play_log: Vec::new(),
         };
         app.rebuild_node_index();
+        app.reload_locales();
         Ok(app)
+    }
+
+    /// Scans `locales/*.toml` under `self.root` and caches raw key -> translation maps.
+    pub fn reload_locales(&mut self) {
+        let prev = self.active_l10n_lang().map(str::to_string);
+        self.l10n_locales.clear();
+        self.l10n_cache.clear();
+        let dir = self.root.join("locales");
+        if let Ok(entries) = std::fs::read_dir(&dir) {
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if p.extension().and_then(|e| e.to_str()) != Some("toml") {
+                    continue;
+                }
+                let Some(stem) = p.file_stem().and_then(|s| s.to_str()) else { continue };
+                if let Ok(raw) = std::fs::read_to_string(&p) {
+                    self.l10n_locales.push(stem.to_string());
+                    self.l10n_cache.insert(stem.to_string(), storml_ir::locale_raw_map(&raw));
+                }
+            }
+        }
+        self.l10n_locales.sort();
+        self.l10n_lang_idx = prev
+            .and_then(|code| self.l10n_locales.iter().position(|l| l == &code))
+            .unwrap_or(0);
+    }
+
+    pub fn active_l10n_lang(&self) -> Option<&str> {
+        self.l10n_locales.get(self.l10n_lang_idx).map(String::as_str)
+    }
+
+    pub fn l10n_translation(&self, key: &str) -> Option<&str> {
+        let lang = self.active_l10n_lang()?;
+        self.l10n_cache.get(lang)?.get(key).map(String::as_str)
+    }
+
+    /// Returns the deterministic localization key and source template for the currently selected
+    /// statement (Line or Choice) in `Mode::Editor`, including inside nested blocks.
+    pub fn selected_stmt_l10n(&self) -> Option<SelectedL10n> {
+        if self.in_branch_picker() {
+            return None;
+        }
+        let target_stmt = self.current_stmts()?.get(self.stmt_sel)?;
+        let target_ptr = target_stmt as *const Stmt;
+        let node = self.current_node()?;
+        let mut line_idx = 0usize;
+        let mut choice_idx = 0usize;
+        find_stmt_l10n(&node.full_name, &node.body, target_ptr, &mut line_idx, &mut choice_idx)
     }
 
     pub fn rebuild_node_index(&mut self) {
@@ -784,4 +853,97 @@ pub fn summarize_stmt(s: &Stmt) -> String {
         Stmt::Interject(ij) => format!("[INTERJECT] {} cases [Enter to drill in]", ij.cases.len()),
         Stmt::Select(sel) => format!("[SELECT {:?}] {} cases [Enter to drill in]", sel.mode, sel.cases.len()),
     }
+}
+
+fn find_stmt_l10n(
+    node_id: &str,
+    stmts: &[Stmt],
+    target_ptr: *const Stmt,
+    line_idx: &mut usize,
+    choice_idx: &mut usize,
+) -> Option<SelectedL10n> {
+    for s in stmts {
+        let matched = std::ptr::eq(s as *const Stmt, target_ptr);
+        match s {
+            Stmt::Line(l) => {
+                let key = format!("{node_id}.l{}", *line_idx);
+                *line_idx += 1;
+                if matched {
+                    return Some(SelectedL10n {
+                        key,
+                        source: segs_to_text(&l.text),
+                        reason_key: None,
+                        reason_source: None,
+                    });
+                }
+            }
+            Stmt::Choice(c) => {
+                let key = format!("{node_id}.c{}", *choice_idx);
+                *choice_idx += 1;
+                if matched {
+                    let (reason_key, reason_source) = match &c.reason {
+                        Some(r) => (Some(format!("{key}.reason")), Some(r.clone())),
+                        None => (None, None),
+                    };
+                    return Some(SelectedL10n {
+                        key,
+                        source: segs_to_text(&c.text),
+                        reason_key,
+                        reason_source,
+                    });
+                }
+                if let Some(found) = find_stmt_l10n(node_id, &c.body, target_ptr, line_idx, choice_idx) {
+                    return Some(found);
+                }
+            }
+            Stmt::If(i) => {
+                for (_, b) in &i.branches {
+                    if let Some(found) = find_stmt_l10n(node_id, b, target_ptr, line_idx, choice_idx) {
+                        return Some(found);
+                    }
+                }
+                if let Some(o) = &i.otherwise {
+                    if let Some(found) = find_stmt_l10n(node_id, o, target_ptr, line_idx, choice_idx) {
+                        return Some(found);
+                    }
+                }
+            }
+            Stmt::Roll(r) => {
+                for b in &r.branches {
+                    if let Some(found) = find_stmt_l10n(node_id, &b.body, target_ptr, line_idx, choice_idx) {
+                        return Some(found);
+                    }
+                }
+            }
+            Stmt::Passive(p) => {
+                if let Some(found) = find_stmt_l10n(node_id, &p.success, target_ptr, line_idx, choice_idx) {
+                    return Some(found);
+                }
+                if let Some(found) = find_stmt_l10n(node_id, &p.failure, target_ptr, line_idx, choice_idx) {
+                    return Some(found);
+                }
+            }
+            Stmt::Interject(ij) => {
+                for w in &ij.cases {
+                    if let Some(found) = find_stmt_l10n(node_id, &w.body, target_ptr, line_idx, choice_idx) {
+                        return Some(found);
+                    }
+                }
+            }
+            Stmt::Select(sel) => {
+                for c in &sel.cases {
+                    if let Some(found) = find_stmt_l10n(node_id, &c.body, target_ptr, line_idx, choice_idx) {
+                        return Some(found);
+                    }
+                }
+                if let Some(d) = &sel.default {
+                    if let Some(found) = find_stmt_l10n(node_id, d, target_ptr, line_idx, choice_idx) {
+                        return Some(found);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    None
 }
