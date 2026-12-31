@@ -119,8 +119,22 @@ jobs:
           npm ci
           npx --yes @tauri-apps/cli@2 android init --ci
           npx --yes @tauri-apps/cli@2 android build --apk --target aarch64
-      - name: Upload Android APK to release
+      - name: Align & sign Android APK
+        run: |
+          BUILD_TOOLS=$(ls -d "${ANDROID_HOME}/build-tools/"* | sort -V | tail -n 1)
+          UNSIGNED=$(ls studio/src-tauri/gen/android/app/build/outputs/apk/universal/release/*-unsigned.apk | head -n 1)
+          keytool -genkeypair -v -keystore /tmp/storml.keystore -alias storml \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass storml123 -keypass storml123 \
+            -dname "CN=StorML Studio, O=StorML, C=VN"
+          "${BUILD_TOOLS}/zipalign" -v -p 4 "${UNSIGNED}" /tmp/aligned.apk
+          "${BUILD_TOOLS}/apksigner" sign \
+            --ks /tmp/storml.keystore --ks-key-alias storml \
+            --ks-pass pass:storml123 --key-pass pass:storml123 \
+            --out StorML-Studio-android-arm64.apk /tmp/aligned.apk
+          "${BUILD_TOOLS}/apksigner" verify --verbose StorML-Studio-android-arm64.apk
+      - name: Upload signed Android APK to release
         uses: softprops/action-gh-release@v2
         with:
-          files: studio/src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk
+          files: StorML-Studio-android-arm64.apk
           draft: false
