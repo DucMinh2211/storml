@@ -118,6 +118,36 @@ jobs:
         run: |
           npm ci
           npx --yes @tauri-apps/cli@2 android init --ci
+          # 1. Allow localhost cleartext HTTP for embedded Rust StoryHost (127.0.0.1:7878)
+          MANIFEST="src-tauri/gen/android/app/src/main/AndroidManifest.xml"
+          sed -i 's/<application /<application android:usesCleartextTraffic="true" /' "$MANIFEST"
+          # 2. Apply Android systemBars + displayCutout insets so status bar & nav bar never overlap UI
+          MAIN_KT=$(find src-tauri/gen/android/app/src/main/java -name MainActivity.kt | head -n 1)
+          PKG=$(head -n 1 "$MAIN_KT")
+          cat > "$MAIN_KT" <<EOF
+          ${PKG}
+
+          import android.graphics.Color
+          import android.os.Bundle
+          import android.view.View
+          import androidx.core.view.ViewCompat
+          import androidx.core.view.WindowInsetsCompat
+
+          class MainActivity : TauriActivity() {
+            override fun onCreate(savedInstanceState: Bundle?) {
+              super.onCreate(savedInstanceState)
+              val root: View = findViewById(android.R.id.content)
+              root.setBackgroundColor(Color.parseColor("#0f1117"))
+              ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+                val bars = insets.getInsets(
+                  WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+                )
+                v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                insets
+              }
+            }
+          }
+          EOF
           npx --yes @tauri-apps/cli@2 android build --apk --target aarch64
       - name: Align & sign Android APK
         run: |

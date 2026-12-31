@@ -10,11 +10,11 @@
 }
 
 .mobile-header {
-  height: 48px;
+  min-height: 48px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 12px;
+  padding: calc(6px + env(safe-area-inset-top, 0px)) 12px 6px 12px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
@@ -83,13 +83,13 @@
 }
 
 .mobile-nav {
-  height: 56px;
+  min-height: 56px;
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   background: var(--surface);
   border-top: 1px solid var(--border);
   flex-shrink: 0;
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding: 6px 0 calc(6px + env(safe-area-inset-bottom, 0px)) 0;
 }
 
 .mobile-nav-btn {
